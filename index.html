@@ -279,6 +279,7 @@ textarea::placeholder,input::placeholder{color:#aaa5bd}
 .tool.wide small{font-size:12.5px;opacity:.85;font-weight:300}
 .tool.busy .ib svg{animation:spin 1s linear infinite}
 #auOk:disabled{opacity:.5}
+.diag{font-size:10.5px!important;color:var(--muted);opacity:.85;margin-top:2px;white-space:nowrap}
 .micerr{display:none;background:var(--card);color:var(--ink);border-radius:22px;padding:16px;box-shadow:0 10px 28px rgba(40,20,60,.22);animation:pop .45s cubic-bezier(.2,.8,.2,1) both}
 .micerr.on{display:block}
 .meh{display:flex;gap:12px;align-items:center;margin-bottom:14px}
@@ -448,7 +449,7 @@ textarea::placeholder,input::placeholder{color:#aaa5bd}
     <div class="ring" id="ring"><button class="micbig" id="auMic"><svg class="i" viewBox="0 0 24 24"><use href="#i-mic"/></svg></button></div>
     <div class="ctl">
       <button class="round ok" id="auOk" title="บันทึก"><svg class="i" viewBox="0 0 24 24"><use href="#i-check"/></svg></button>
-      <div class="timer"><span id="auTime">00:00</span><small id="auState">แตะไมค์เพื่อเริ่ม</small></div>
+      <div class="timer"><span id="auTime">00:00</span><small id="auState">แตะไมค์เพื่อเริ่ม</small><small class="diag" id="auDiag"></small></div>
       <button class="round no" id="auNo" title="ยกเลิก"><svg class="i" viewBox="0 0 24 24"><use href="#i-x"/></svg></button>
     </div>
   </div>
@@ -498,14 +499,17 @@ textarea::placeholder,input::placeholder{color:#aaa5bd}
  * setup : ยังไม่เคยเชื่อมต่อ → แสดงหน้าตั้งค่า
  * demo  : ?demo=1 หรือเปิดไฟล์ในเครื่อง → ข้อมูลจำลอง
  */
+/* ▼▼ วาง Web app URL (ลงท้าย /exec) ระหว่างเครื่องหมาย ' ' ด้านล่าง แล้วจะไม่ต้องกรอก URL อีก ▼▼ */
+const APP_URL = '';
+/* ▲▲ URL ไม่ใช่ความลับ — ห้ามใส่ APP_KEY ในไฟล์นี้ เพราะ repo เป็นสาธารณะ ▲▲ */
 const CFG_KEY = 'notonote-conn';
 const QS = new URLSearchParams(location.search);
-function loadCfg(){ try{ const c=JSON.parse(localStorage.getItem(CFG_KEY)); return c&&c.url&&c.key?c:null; }catch(e){ return null; } }
+function loadCfg(){ try{ const c=JSON.parse(localStorage.getItem(CFG_KEY)); if(c&&c.key&&APP_URL) c.url=APP_URL; return c&&c.url&&c.key?c:null; }catch(e){ return null; } }
 function saveCfg(c){ try{ c?localStorage.setItem(CFG_KEY, JSON.stringify(c)):localStorage.removeItem(CFG_KEY); }catch(e){} }
 (function(){ // ลิงก์ตั้งค่าจาก QR: #u=<url>&k=<key>
   if (location.hash.length>1){
     const h=new URLSearchParams(location.hash.slice(1));
-    if (h.get('u') && h.get('k')) saveCfg({url:h.get('u'), key:h.get('k')});
+    if (h.get('k') && (h.get('u')||APP_URL)) saveCfg({url:APP_URL||h.get('u'), key:h.get('k')});
     history.replaceState(null,'',location.pathname+location.search);
   }
 })();
@@ -801,10 +805,22 @@ function openAudio(target){
   if (!SR){ showMicErr('unsupported'); return; }
   startRec();
 }
+const IS_IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1);
+const IS_STANDALONE = navigator.standalone===true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+let diag = {}, noResTimer = null;
+function renderDiag(){
+  const d=diag, ok=v=>v?'✓':'…';
+  $('#auDiag').textContent = recOn||d.err ? `ไมค์ ${ok(d.audio)} · ได้ยินเสียง ${ok(d.speech)} · ข้อความ ${ok(d.result)}${d.err?' · '+d.err:''}` : '';
+}
 function startRec(){
   if (!SR || recOn) return;
-  rec = new SR(); rec.lang=lang; rec.continuous=true; rec.interimResults=true;
+  rec = new SR(); rec.lang=lang; rec.interimResults=true;
+  rec.continuous = !IS_IOS;            // iPhone/iPad ทำงานเสถียรกว่าแบบฟังทีละช่วงแล้วเริ่มใหม่อัตโนมัติ
+  rec.onaudiostart = ()=>{ diag.audio=1; renderDiag(); };
+  rec.onspeechstart = ()=>{ diag.speech=1; energy=1; renderDiag(); };
   rec.onresult = e=>{
+    diag.result=1; diag.err=''; renderDiag(); clearTimeout(noResTimer);
+    if ($('#micErr').classList.contains('on') && $('#micErr').dataset.kind==='noresult'){ $('#micErr').classList.remove('on'); $('#v-audio').classList.remove('mic-blocked'); }
     interimTxt='';
     for(let i=e.resultIndex;i<e.results.length;i++){
       const t=e.results[i][0].transcript;
@@ -814,19 +830,28 @@ function startRec(){
     energy=1; renderTrans(); autoAI();
   };
   rec.onerror = e=>{
-    if (e.error==='not-allowed'||e.error==='service-not-allowed'||e.error==='audio-capture'){
-      stopRec(); showMicErr(e.error==='audio-capture' ? 'nodevice' : 'denied');
-    }
+    if (e.error==='no-speech' || e.error==='aborted') return;     // เงียบ/ถูกหยุด → เริ่มฟังใหม่เอง
+    diag.err=e.error; renderDiag();
+    if (e.error==='not-allowed'){ stopRec(); showMicErr('denied'); }
+    else if (e.error==='service-not-allowed'){ stopRec(); showMicErr(IS_IOS?'dictation':'denied'); }
+    else if (e.error==='audio-capture'){ stopRec(); showMicErr('nodevice'); }
+    else if (e.error==='language-not-supported'){ stopRec(); showMicErr('lang'); }
+    else if (e.error==='network'){ stopRec(); showMicErr('network'); }
   };
-  rec.onend = ()=>{ if(recOn){ try{ rec.start(); }catch(_){} } };
-  try { rec.start(); } catch(e){ return; }
-  recOn=true; t0=Date.now(); tick=setInterval(updTime,250);
-  $('#ring').classList.add('rec'); $('#auState').textContent='กำลังฟัง…';
+  rec.onend = ()=>{
+    if (recOn){ setTimeout(()=>{ if(recOn){ try{ rec.start(); }catch(_){} } }, IS_IOS?250:0); }
+    else if (interimTxt){ finalTxt += (finalTxt?' ':'')+interimTxt.trim(); interimTxt=''; renderTrans(); }
+  };
+  try { rec.start(); } catch(e){ diag.err='start-failed'; renderDiag(); return; }
+  diag={}; recOn=true; t0=Date.now(); clearInterval(tick); tick=setInterval(updTime,250);
+  $('#ring').classList.add('rec'); $('#auState').textContent='กำลังฟัง…'; renderDiag();
+  clearTimeout(noResTimer);
+  noResTimer = setTimeout(()=>{ if(recOn && !diag.result) showMicErr('noresult'); }, 12000);
 }
 function stopRec(){
   if (!recOn) return;
-  recOn=false; try{ rec.stop(); }catch(_){}
-  acc += Date.now()-t0; clearInterval(tick); updTime();
+  recOn=false; clearTimeout(noResTimer); try{ rec.stop(); }catch(_){}
+  acc += Date.now()-t0; clearInterval(tick); updTime(); renderDiag();
   $('#ring').classList.remove('rec'); $('#auState').textContent='หยุดชั่วคราว';
 }
 /* ---------- ไมค์ถูกบล็อก: ขอสิทธิ์ใหม่ / ใช้ไมค์คีย์บอร์ด ---------- */
@@ -835,16 +860,21 @@ function showMicErr(kind){
     denied:     ['ไมโครโฟนยังไม่ได้รับอนุญาต','กดปุ่มด้านล่างเพื่อขอสิทธิ์ใช้ไมโครโฟน'],
     still:      ['เบราว์เซอร์ยังบล็อกไมโครโฟนอยู่','ลองเปิดสิทธิ์ตาม “วิธีเปิดสิทธิ์” ด้านล่าง หรือใช้ไมค์ของคีย์บอร์ดแทน — AI ยังสรุปให้เหมือนเดิม'],
     nodevice:   ['ไม่พบไมโครโฟน','เช็กว่าต่อไมค์แล้ว หรือไม่มีแอปอื่นใช้ไมค์อยู่ แล้วกดลองใหม่'],
-    unsupported:['เบราว์เซอร์นี้แปลงเสียงในหน้าเว็บไม่ได้','ใช้ไมค์ของคีย์บอร์ดแทนได้เลย — พูดแล้วข้อความจะขึ้น และ AI จะสรุปให้อัตโนมัติ']
+    unsupported:['เบราว์เซอร์นี้แปลงเสียงในหน้าเว็บไม่ได้','ใช้ไมค์ของคีย์บอร์ดแทนได้เลย — พูดแล้วข้อความจะขึ้น และ AI จะสรุปให้อัตโนมัติ'],
+    dictation:  ['ต้องเปิด “การป้อนตามคำบอก” ก่อน','ไปที่ การตั้งค่า → ทั่วไป → แป้นพิมพ์ → เปิด “เปิดใช้การป้อนตามคำบอก” แล้วกลับมากดลองอีกครั้ง'],
+    lang:       ['เครื่องนี้ยังแปลงเสียงภาษานี้ไม่ได้','กดปุ่ม “ไทย/EN” มุมขวาบนเพื่อสลับภาษา หรือใช้ไมค์ของคีย์บอร์ดแทน'],
+    network:    ['การแปลงเสียงต้องใช้อินเทอร์เน็ต','เช็กสัญญาณเน็ต แล้วกดลองอีกครั้ง'],
+    noresult:   ['ไมค์เปิดอยู่ แต่ยังไม่มีข้อความออกมา', (IS_STANDALONE ? 'ตอนนี้เปิดจากไอคอนหน้าจอโฮม ซึ่ง iPhone มักแปลงเสียงไม่ได้ — ลองเปิดลิงก์ใน Safari แทน ' : 'ลองพูดใกล้ไมค์ขึ้น ')+'ถ้ากำลังอัดหน้าจอให้หยุดก่อน หรือใช้ไมค์ของคีย์บอร์ดแทน']
   }[kind];
+  $('#micErr').dataset.kind = kind;
   $('#meTitle').textContent=T[0]; $('#meSub').textContent=T[1];
   $('#meAllow').style.display = kind==='unsupported' ? 'none' : '';
-  $('#meAllow').lastChild.textContent = micTries ? ' ลองอีกครั้ง' : ' อนุญาตไมโครโฟน';
+  $('#meAllow').lastChild.textContent = (micTries || !['denied','still'].includes(kind)) ? ' ลองอีกครั้ง' : ' อนุญาตไมโครโฟน';
   $('#micErr').classList.add('on'); $('#v-audio').classList.add('mic-blocked');
-  $('#auState').textContent = 'ไมค์ถูกบล็อก';
+  $('#auState').textContent = kind==='noresult' ? 'กำลังฟัง…' : 'ไมค์ถูกบล็อก';
 }
 async function requestMic(){
-  micTries++;
+  micTries++; if (recOn) stopRec();
   const b=$('#meAllow'); b.disabled=true;
   try {
     if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia){
@@ -1111,6 +1141,8 @@ function sync(manual){
 function showSetup(msg){
   MODE='setup'; go('setup');
   const c=loadCfg(); if(c){ $('#suUrl').value=c.url; }
+  if (APP_URL){ $('#suUrl').value=APP_URL; $('#suUrl').style.display='none'; $('label[for=suUrl]').style.display='none';
+    $('.slead').innerHTML='ใส่รหัสแอปครั้งเดียวต่อเครื่อง<br>หรือสแกน QR จากเครื่องที่เชื่อมต่อแล้ว'; }
   $('#suErr').textContent = msg||'';
 }
 let badKeyShown=false;
@@ -1123,6 +1155,7 @@ $('#suGo').onclick = async ()=>{
   try {
     const r = await apiCall('getInit', [], {url,key});
     saveCfg({url,key}); MODE='api'; badKeyShown=false; $('#suKey').value='';
+    try{ navigator.storage && navigator.storage.persist && navigator.storage.persist(); }catch(e){}
     startApp(r); toast('เชื่อมต่อกับ Google Sheet แล้ว ✓');
   } catch(e){
     const m=String(e.message||e);
@@ -1144,7 +1177,7 @@ function connSheet(){
     <div class="row"><button class="btn d" id="cOut">ตัดการเชื่อมต่อเครื่องนี้</button></div>`, sh=>{
       sh.querySelector('#cQr').onclick=async ()=>{
         const box=sh.querySelector('#qrBox');
-        const link=location.origin+location.pathname+'#u='+encodeURIComponent(c.url)+'&k='+encodeURIComponent(c.key);
+        const link=location.origin+location.pathname+'#'+(APP_URL?'':'u='+encodeURIComponent(c.url)+'&')+'k='+encodeURIComponent(c.key);
         try{
           await new Promise((res,rej)=>{ if(window.qrcode) return res(); const s=document.createElement('script');
             s.src='https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js'; s.onload=res; s.onerror=rej; document.head.appendChild(s); });
@@ -1167,6 +1200,7 @@ function applyInit(r){
   merge(r.notes);
 }
 function startApp(initData){
+  try{ navigator.storage && navigator.storage.persist && navigator.storage.persist(); }catch(e){}
   notes = cacheLoad(); go('home');
   if (initData) applyInit(initData);
   else google.script.run.withSuccessHandler(applyInit)
