@@ -279,6 +279,28 @@ textarea::placeholder,input::placeholder{color:#aaa5bd}
 .tool.wide small{font-size:12.5px;opacity:.85;font-weight:300}
 .tool.busy .ib svg{animation:spin 1s linear infinite}
 #auOk:disabled{opacity:.5}
+/* ---------- หน้าเขียน: เต็มหน้าบน Desktop ---------- */
+@media (min-width:1100px){
+  #v-edit .wrap{max-width:none;padding-right:32px;padding-bottom:20px}
+  #v-edit .top{margin-bottom:12px}
+  #v-edit .edgrid{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px 16px;align-items:center;
+    grid-template-areas:"title title" "chips tools" "body body" "saved kbd"}
+  #v-edit .edmain,#v-edit .edside{display:contents}
+  #v-edit .field{grid-area:title;margin:0}
+  #v-edit .chips{grid-area:chips;margin:0}
+  #v-edit .tools{grid-area:tools;display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+  #v-edit .tool{flex-direction:row;align-items:center;gap:8px;min-height:0;padding:6px 14px 6px 6px;border-radius:30px}
+  #v-edit .tool .ib{width:30px;height:30px;border-radius:50%}
+  #v-edit .tool .ib svg{width:16px;height:16px}
+  #v-edit .tool b{font-size:13.5px;white-space:nowrap}
+  #v-edit .tool .l1,#v-edit .tool .l2{display:none}
+  #v-edit .edside .sec{display:none}
+  #v-edit .body{grid-area:body;margin:0;padding:24px 32px}
+  #v-edit .body textarea{font-size:18px;line-height:1.8}
+  #v-edit .saved{grid-area:saved;margin:0}
+  #v-edit .kbd{grid-area:kbd;margin:0;text-align:right;line-height:1.6}
+  #v-edit .kbd br{display:none}
+}
 .diag{font-size:10.5px!important;color:var(--muted);opacity:.85;margin-top:2px;white-space:nowrap}
 .micerr{display:none;background:var(--card);color:var(--ink);border-radius:22px;padding:16px;box-shadow:0 10px 28px rgba(40,20,60,.22);animation:pop .45s cubic-bezier(.2,.8,.2,1) both}
 .micerr.on{display:block}
@@ -407,11 +429,11 @@ textarea::placeholder,input::placeholder{color:#aaa5bd}
   <div class="saved" id="saved"><i></i><span>พร้อมจด</span></div>
   <div class="sec"><h2>เครื่องมือ</h2></div>
   <div class="tools">
-    <button class="tool wide" data-tool="ai"><span class="ib"><svg class="i" viewBox="0 0 24 24"><use href="#i-spark"/></svg></span><b>สรุปด้วย AI<br><small>แยกหัวข้อ + สิ่งที่ต้องทำ</small></b></button>
-    <button class="tool" data-tool="dictate"><span class="ib" style="background:#e4edfd;color:#2563eb"><svg class="i" viewBox="0 0 24 24"><use href="#i-mic"/></svg></span><b>พูดเพิ่ม<br>แปลงเสียงเป็นข้อความ</b></button>
-    <button class="tool" data-tool="check"><span class="ib" style="background:#e4f3dc;color:#3f9b4f"><svg class="i" viewBox="0 0 24 24"><use href="#i-check-c"/></svg></span><b>แปลงเป็น<br>เช็กลิสต์</b></button>
-    <button class="tool" data-tool="bullet"><span class="ib" style="background:#fbe3e7;color:#e0573d"><svg class="i" viewBox="0 0 24 24"><use href="#i-list"/></svg></span><b>แปลงเป็น<br>ข้อ ๆ</b></button>
-    <button class="tool" data-tool="date"><span class="ib" style="background:#ece5fb;color:#8b5cf6"><svg class="i" viewBox="0 0 24 24"><use href="#i-cal"/></svg></span><b>ใส่วันที่<br>และเวลา</b></button>
+    <button class="tool wide" data-tool="ai" title="สรุปด้วย AI — แยกหัวข้อ + สิ่งที่ต้องทำ"><span class="ib"><svg class="i" viewBox="0 0 24 24"><use href="#i-spark"/></svg></span><b>สรุปด้วย AI<span class="l2"><br><small>แยกหัวข้อ + สิ่งที่ต้องทำ</small></span></b></button>
+    <button class="tool" data-tool="dictate" title="พูดเพิ่ม — แปลงเสียงเป็นข้อความ"><span class="ib" style="background:#e4edfd;color:#2563eb"><svg class="i" viewBox="0 0 24 24"><use href="#i-mic"/></svg></span><b>พูดเพิ่ม<span class="l2"><br>แปลงเสียงเป็นข้อความ</span></b></button>
+    <button class="tool" data-tool="check" title="แปลงเป็นเช็กลิสต์"><span class="ib" style="background:#e4f3dc;color:#3f9b4f"><svg class="i" viewBox="0 0 24 24"><use href="#i-check-c"/></svg></span><b><span class="l1">แปลงเป็น<br></span>เช็กลิสต์</b></button>
+    <button class="tool" data-tool="bullet" title="แปลงเป็นข้อ ๆ"><span class="ib" style="background:#fbe3e7;color:#e0573d"><svg class="i" viewBox="0 0 24 24"><use href="#i-list"/></svg></span><b><span class="l1">แปลงเป็น<br></span>ข้อ ๆ</b></button>
+    <button class="tool" data-tool="date" title="ใส่วันที่และเวลา"><span class="ib" style="background:#ece5fb;color:#8b5cf6"><svg class="i" viewBox="0 0 24 24"><use href="#i-cal"/></svg></span><b>ใส่วันที่<span class="l2"><br>และเวลา</span></b></button>
   </div>
   <div class="kbd"><kbd>Alt</kbd>+<kbd>N</kbd> โน้ตใหม่ · <kbd>Ctrl</kbd>+<kbd>S</kbd> บันทึก<br><kbd>/</kbd> ค้นหา · <kbd>Alt</kbd>+<kbd>M</kbd> พูด · <kbd>Esc</kbd> กลับ</div>
   </div></div>
@@ -648,7 +670,11 @@ function renderEditorMeta(){
 }
 function setSaved(kind, text){ const e=$('#saved'); e.className='saved '+kind; e.querySelector('span').textContent=text; }
 function autoGrow(){
-  const t=$('#edBody'), min = innerWidth>=1100 ? Math.max(320, innerHeight-230) : innerWidth>=768 ? 300 : 200;
+  const t=$('#edBody');
+  const top = t.getBoundingClientRect().top + scrollY;
+  const min = innerWidth>=1100 ? Math.max(320, innerHeight - top - 76)     // เต็มถึงขอบล่างจอ
+            : innerWidth>=768  ? Math.max(300, innerHeight - top - 150)
+            : 200;
   t.style.height='auto'; t.style.height=Math.max(min,t.scrollHeight)+'px';
 }
 addEventListener('resize', ()=>{ if(view==='edit') autoGrow(); });
