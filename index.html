@@ -301,6 +301,25 @@ textarea::placeholder,input::placeholder{color:#aaa5bd}
   #v-edit .kbd{grid-area:kbd;margin:0;text-align:right;line-height:1.6}
   #v-edit .kbd br{display:none}
 }
+/* ---------- ปุ่มบันทึกเสียงในหน้าเขียน (แบบ Voice Memos) ---------- */
+.body{position:relative;padding-bottom:78px!important}
+.recbar{position:absolute;left:14px;right:14px;bottom:14px;display:flex;align-items:center;gap:12px;pointer-events:none}
+.recbar>*{pointer-events:auto}
+.recbtn{width:50px;height:50px;border-radius:50%;background:#fff;border:3px solid #e4e1ec;display:grid;place-items:center;flex:none;
+  box-shadow:0 4px 14px rgba(40,20,60,.14);transition:border-color .2s}
+.recbtn .dot{width:26px;height:26px;border-radius:50%;background:#ff3b30;transition:all .2s ease}
+.recbtn:hover{border-color:#ffc9c5}
+.recbar.on .recbtn{border-color:#ff3b30;animation:recpulse 1.4s ease-out infinite}
+.recbar.on .recbtn .dot{width:18px;height:18px;border-radius:5px}
+@keyframes recpulse{0%{box-shadow:0 0 0 0 rgba(255,59,48,.35)}100%{box-shadow:0 0 0 14px rgba(255,59,48,0)}}
+.reclabel{font-size:13px;color:var(--muted);user-select:none}
+.recinfo{display:none;align-items:center;gap:10px;background:#fff;border-radius:26px;padding:7px 16px;min-width:0;max-width:100%;
+  box-shadow:0 4px 14px rgba(40,20,60,.12)}
+.recbar.on .recinfo{display:flex}.recbar.on .reclabel{display:none}
+.recwave{display:flex;align-items:center;gap:2px;height:26px;flex:none}
+.recwave i{display:block;width:3px;height:4px;border-radius:2px;background:#ff3b30}
+#recTime{font-variant-numeric:tabular-nums;font-weight:600;font-size:14px;color:var(--ink);flex:none}
+#recInterim{font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1;font-weight:300}
 .diag{font-size:10.5px!important;color:var(--muted);opacity:.85;margin-top:2px;white-space:nowrap}
 .micerr{display:none;background:var(--card);color:var(--ink);border-radius:22px;padding:16px;box-shadow:0 10px 28px rgba(40,20,60,.22);animation:pop .45s cubic-bezier(.2,.8,.2,1) both}
 .micerr.on{display:block}
@@ -419,7 +438,13 @@ textarea::placeholder,input::placeholder{color:#aaa5bd}
     <input id="edTitle" placeholder="หัวข้อโน้ต" autocomplete="off">
     <button class="mini pinbtn" id="edPin" title="ปักหมุด"><svg class="i" viewBox="0 0 24 24"><use href="#i-pin"/></svg></button>
   </div>
-  <div class="body"><textarea id="edBody" placeholder="เขียนโน้ตของคุณ…"></textarea></div>
+  <div class="body"><textarea id="edBody" placeholder="เขียนโน้ตของคุณ…"></textarea>
+    <div class="recbar" id="recBar">
+      <button class="recbtn" id="recBtn" title="บันทึกเสียงลงโน้ต (Alt+M)"><span class="dot"></span></button>
+      <span class="reclabel">บันทึกเสียง</span>
+      <div class="recinfo"><div class="recwave" id="recWave"></div><span id="recTime">00:00</span><span id="recInterim"></span></div>
+    </div>
+  </div>
   </div><div class="edside">
   <div class="chips">
     <button class="achip t" id="chTag"><svg class="i" viewBox="0 0 24 24"><use href="#i-tag"/></svg><span>เพิ่มแท็ก</span></button>
@@ -607,6 +632,7 @@ const sorted = arr => arr.slice().sort((a,b)=>(b.pinned-a.pinned)||(b.updated-a.
 
 /* ---------- navigation ---------- */
 function go(v){
+  if (v!=='edit' && typeof irOn!=='undefined' && irOn) inlineStop();
   view = v;
   $$('.view').forEach(s=>s.classList.toggle('on', s.id==='v-'+v));
   $('#nav').style.display = (v==='audio'||v==='setup') ? 'none' : 'flex';
@@ -672,8 +698,8 @@ function setSaved(kind, text){ const e=$('#saved'); e.className='saved '+kind; e
 function autoGrow(){
   const t=$('#edBody');
   const top = t.getBoundingClientRect().top + scrollY;
-  const min = innerWidth>=1100 ? Math.max(320, innerHeight - top - 76)     // เต็มถึงขอบล่างจอ
-            : innerWidth>=768  ? Math.max(300, innerHeight - top - 150)
+  const min = innerWidth>=1100 ? Math.max(320, innerHeight - top - 130)     // เต็มถึงขอบล่างจอ
+            : innerWidth>=768  ? Math.max(300, innerHeight - top - 200)
             : 200;
   t.style.height='auto'; t.style.height=Math.max(min,t.scrollHeight)+'px';
 }
@@ -822,6 +848,62 @@ const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 let rec=null, recOn=false, finalTxt='', interimTxt='', lang='th-TH';
 let audioTarget=null, t0=0, acc=0, tick=null, energy=0, kbdMode=false, micTries=0;
 const wave=$('#wave'); const bars=[]; for(let i=0;i<46;i++){ const b=document.createElement('i'); wave.appendChild(b); bars.push(b); }
+
+/* ---------- บันทึกเสียงในหน้าเขียน: พูดแล้วพิมพ์ลงตรงเคอร์เซอร์ ---------- */
+let irec=null, irOn=false, irPos=0, irInterim='', irT0=0, irTick=null, irEnergy=0, irStopT=null;
+const irBars=[]; (()=>{ const w=$('#recWave'); for(let i=0;i<18;i++){ const b=document.createElement('i'); w.appendChild(b); irBars.push(b); } })();
+function inlineToggle(){ irOn ? inlineStop() : inlineStart(); }
+function irInsert(txt){
+  txt=(txt||'').trim(); if(!txt || !cur) return;
+  const t=$('#edBody'), v=t.value; irPos=Math.min(irPos, v.length);
+  const before=v.slice(0,irPos), after=v.slice(irPos);
+  const ins=(before && !/\s$/.test(before) ? ' ' : '') + txt + (after && !/^\s/.test(after) ? ' ' : '');
+  t.value=before+ins+after; irPos+=ins.length - (after && !/^\s/.test(after) ? 1 : 0);
+  cur.content=t.value; autoGrow(); touch(cur);
+  if (document.activeElement===t) t.setSelectionRange(irPos,irPos);
+}
+function inlineStart(){
+  if (!SR) return toast('อุปกรณ์นี้แปลงเสียงในหน้าเว็บไม่ได้ — แตะในช่องเขียน แล้วใช้ปุ่ม 🎤 บนแป้นพิมพ์แทน', 4000);
+  const t=$('#edBody'); irPos = document.activeElement===t ? t.selectionEnd : t.value.length;
+  clearTimeout(irStopT); irInterim='';
+  irec=new SR(); irec.lang=lang; irec.interimResults=true; irec.continuous=!IS_IOS;
+  irec.onresult=e=>{
+    let fin=''; irInterim='';
+    for(let i=e.resultIndex;i<e.results.length;i++){ const x=e.results[i][0].transcript; if(e.results[i].isFinal) fin+=x; else irInterim+=x; }
+    if (fin) irInsert(fin);
+    $('#recInterim').textContent=irInterim; irEnergy=1;
+  };
+  irec.onerror=e=>{
+    if (e.error==='no-speech'||e.error==='aborted') return;
+    inlineStop();
+    const m={ 'not-allowed':'ไม่ได้รับอนุญาตให้ใช้ไมโครโฟน — อนุญาตในเบราว์เซอร์ หรือใช้ปุ่ม 🎤 บนแป้นพิมพ์',
+              'service-not-allowed': IS_IOS?'เปิด “การป้อนตามคำบอก” ที่ การตั้งค่า → ทั่วไป → แป้นพิมพ์ ก่อน':'เบราว์เซอร์ไม่อนุญาตให้แปลงเสียง',
+              'audio-capture':'ไม่พบไมโครโฟน', 'network':'การแปลงเสียงต้องใช้อินเทอร์เน็ต',
+              'language-not-supported':'เครื่องนี้ยังแปลงเสียงภาษานี้ไม่ได้' }[e.error] || ('บันทึกเสียงไม่สำเร็จ ('+e.error+')');
+    toast(m, 4500);
+  };
+  irec.onend=()=>{ if(irOn) setTimeout(()=>{ if(irOn){ try{ irec.start(); }catch(_){} } }, IS_IOS?250:0); };
+  try { irec.start(); } catch(e){ return toast('เริ่มบันทึกเสียงไม่ได้'); }
+  irOn=true; irT0=Date.now(); clearInterval(irTick);
+  irTick=setInterval(()=>{ const s=Math.floor((Date.now()-irT0)/1000); $('#recTime').textContent=String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0'); },250);
+  $('#recTime').textContent='00:00'; $('#recInterim').textContent='กำลังฟัง… พูดได้เลย';
+  $('#recBar').classList.add('on'); $('#recBtn').title='หยุดบันทึก (Alt+M)';
+  requestAnimationFrame(irWave);
+}
+function inlineStop(){
+  if (!irOn) return;
+  irOn=false; clearInterval(irTick); try{ irec.stop(); }catch(_){}
+  $('#recBar').classList.remove('on'); $('#recBtn').title='บันทึกเสียงลงโน้ต (Alt+M)';
+  // ถ้าคำสุดท้ายยังไม่ถูกยืนยันภายใน 1.2 วินาที ให้ใส่ข้อความชั่วคราวลงไปเลย
+  irStopT=setTimeout(()=>{ if(irInterim){ irInsert(irInterim); irInterim=''; } $('#recInterim').textContent=''; },1200);
+}
+function irWave(){
+  if (!irOn) { irBars.forEach(b=>b.style.height='4px'); return; }
+  irEnergy*=0.93; const t=performance.now()/1000;
+  irBars.forEach((b,i)=>{ const o=0.5+0.5*Math.sin(t*9+i*0.9)*Math.cos(t*3.1+i*1.7); b.style.height=Math.max(4, 4+(0.2+irEnergy*0.8)*20*o)+'px'; });
+  requestAnimationFrame(irWave);
+}
+$('#recBtn').onclick = inlineToggle;
 
 function openAudio(target){
   audioTarget = target; finalTxt=''; interimTxt=''; acc=0; t0=0; clearInterval(tick); tick=null; $('#auTime').textContent='00:00';
@@ -1106,7 +1188,8 @@ document.addEventListener('click', e=>{
   if (t.hasAttribute('data-close')) closeSheet();
 });
 $('#edTitle').addEventListener('input', e=>{ cur.title=e.target.value; touch(cur); });
-$('#edBody').addEventListener('input', e=>{ cur.content=e.target.value; autoGrow(); touch(cur); });
+$('#edBody').addEventListener('input', e=>{ cur.content=e.target.value; autoGrow(); touch(cur); if(irOn) irPos=e.target.selectionEnd; });
+['click','keyup'].forEach(ev=>$('#edBody').addEventListener(ev, e=>{ if(irOn) irPos=e.target.selectionEnd; }));
 $('#edBody').addEventListener('keydown', e=>{          // ขึ้นบรรทัดใหม่แล้วต่อ ☐ / • ให้อัตโนมัติ
   if (e.key!=='Enter' || e.shiftKey || e.isComposing) return;
   const t=e.target, p=t.selectionStart, start=t.value.lastIndexOf('\n',p-1)+1, line=t.value.slice(start,p);
@@ -1125,7 +1208,7 @@ document.addEventListener('keydown', e=>{
   if (e.altKey && (e.key==='n'||e.key==='N')) { e.preventDefault(); newNote('text'); }
   if ((e.ctrlKey||e.metaKey) && e.key==='s') { e.preventDefault(); flush(); }
   const typing = /INPUT|TEXTAREA/.test(document.activeElement.tagName);
-  if (e.altKey && (e.key==='m'||e.key==='M')) { e.preventDefault(); if(view==='edit'&&cur) openAudio(cur); else if(view!=='audio') newNote('voice'); else $('#auMic').click(); }
+  if (e.altKey && (e.key==='m'||e.key==='M')) { e.preventDefault(); if(view==='edit'&&cur) inlineToggle(); else if(view!=='audio') newNote('voice'); else $('#auMic').click(); }
   if ((e.key==='/' && !typing) || ((e.ctrlKey||e.metaKey) && e.key==='k')) { e.preventDefault(); closeSheet(); flush(); if(view!=='home') go('home'); $('#q').focus(); }
   if (e.key==='Escape') {
     if ($('#ov').classList.contains('on')) return closeSheet();
